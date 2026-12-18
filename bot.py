@@ -128,3 +128,61 @@ async def show_category(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_photo(photo=deal["photo"], caption=format_deal(deal, store_name), reply_markup=keyboard, parse_mode="Markdown")
     except:
         await query.message.reply_text(format_deal(deal, store_name) + f"\n\n🔗 Link: {link}", reply_markup=keyboard, parse_mode="Markdown")
+
+# ===== PART 3 - HANDLERS + AUTO POSTING + MAIN =====
+
+async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if query.data == "back_menu":
+        await start(update, context)
+    elif query.data == "today_loot":
+        await query.answer()
+        await query.message.reply_text("🔥 Aaj ki Loot - Neeche category se deal dekh le!", reply_markup=main_menu_keyboard())
+    elif query.data == "my_stats":
+        await query.answer()
+        await query.message.reply_text(f"📊 Stats:\nBheji gayi deals: {len(SENT_DEALS)}\nTotal Clicks: {sum(CLICKS.values())}", reply_markup=main_menu_keyboard())
+    elif query.data.startswith("cat_"):
+        await show_category(update, context)
+
+async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("❌ Tu admin nahi hai bhai")
+        return
+    await update.message.reply_text(f"👑 Admin Panel\nDeals bheji: {len(SENT_DEALS)}\nBot Status: {'STOPPED' if BOT_STOPPED else 'RUNNING'}\n\n/stop - Bot rokne ke liye\n/start_bot - Bot chalane ke liye")
+
+async def stop_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    global BOT_STOPPED
+    if update.effective_user.id != ADMIN_ID:
+        return
+    BOT_STOPPED = True
+    await update.message.reply_text("🛑 Bot rok diya gaya - Emergency Stop ON")
+
+async def start_bot_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    global BOT_STOPPED
+    if update.effective_user.id != ADMIN_ID:
+        return
+    BOT_STOPPED = False
+    await update.message.reply_text("✅ Bot fir se chalu ho gaya")
+
+async def auto_post_job(context: ContextTypes.DEFAULT_TYPE):
+    # Festival me jyada, normal me kam - abhi simple rakha hai
+    if BOT_STOPPED:
+        return
+    # Yahan baad me Channel me auto deal jayegi
+    print(f"Auto check: {datetime.now()} - Bot Running")
+
+def main():
+    threading.Thread(target=run_flask, daemon=True).start()
+    application = Application.builder().token(BOT_TOKEN).build()
+    application.add_handler(CommandHandler("start", start))
+    application.add_handler(CommandHandler("admin", admin_cmd))
+    application.add_handler(CommandHandler("stop", stop_cmd))
+    application.add_handler(CommandHandler("start_bot", start_bot_cmd))
+    application.add_handler(CallbackQueryHandler(button_handler))
+    # Har 1 ghante me auto check
+    application.job_queue.run_repeating(auto_post_job, interval=3600, first=10)
+    print("Loot Hunt Bot Started...")
+    application.run_polling()
+
+if __name__ == "__main__":
+    main()
